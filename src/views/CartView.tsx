@@ -14,7 +14,6 @@ import {
   Calendar, 
   Users, 
   ArrowRight,
-  QrCode,
   Building2,
   Wallet,
   Coins,
@@ -685,18 +684,6 @@ export const CartView: React.FC = () => {
                 </div>
               </div>
             )}
-
-            {/* QR Code Simulation with verification note */}
-            <div className="p-4 bg-stone-50 rounded-2xl border border-dashed border-stone-300 text-center space-y-2">
-              <div className="w-32 h-32 bg-white border border-stone-200 p-2 rounded-xl mx-auto flex items-center justify-center shadow-xs">
-                <QrCode className="w-28 h-28 text-stone-900" />
-              </div>
-              <p className="text-[11px] font-bold text-emerald-900">
-                {language === 'en'
-                  ? 'Show this QR code to the respective Village Admin / Host upon arrival at the location'
-                  : 'Tunjukkan QR Code ini kepada Admin / Pengelola Desa terkait saat tiba di lokasi'}
-              </p>
-            </div>
 
             {/* Order Details Table */}
             <div className="space-y-2.5 text-xs border-t border-stone-200 pt-4">
