@@ -1,6 +1,7 @@
 import { Product, InteractionEvent, AnalyticsStats, Order } from '../types';
+import { getCartItemTotal } from './booking';
 
-const STORAGE_KEY_EVENTS = 'saba_analytics_events_v1';
+export const STORAGE_KEY_EVENTS = 'saba_analytics_events_v1';
 
 // Safe Google Analytics gtag helper
 declare global {
@@ -20,33 +21,49 @@ export const emitGtag = (eventName: string, params?: Record<string, any>) => {
   }
 };
 
-// Default initial seeds for realistic baseline analytics in Lembang
-const INITIAL_EVENTS: InteractionEvent[] = [
-  { id: 'ev-1', type: 'product_tap', productId: 'prod-01', productTitle: 'Kopi Arabika Palasari Natural 200gr', villageId: 'des-01', villageName: 'Desa Wisata Suntenjaya', timestamp: '2026-10-18T09:12:00Z' },
-  { id: 'ev-2', type: 'product_tap', productId: 'prod-02', productTitle: 'Paket Camping Pine Hill Cikole', villageId: 'des-02', villageName: 'Desa Wisata Cikole', timestamp: '2026-10-18T09:20:00Z' },
-  { id: 'ev-3', type: 'search', query: 'kopi palasari', villageId: 'des-01', timestamp: '2026-10-18T09:35:00Z' },
-  { id: 'ev-4', type: 'search', query: 'camping cikole', villageId: 'des-02', timestamp: '2026-10-18T09:40:00Z' },
-  { id: 'ev-5', type: 'product_tap', productId: 'prod-03', productTitle: 'Susu Murni Pasteurisasi Sukajaya', villageId: 'des-06', villageName: 'Desa Wisata Sukajaya', timestamp: '2026-10-18T10:05:00Z' },
-  { id: 'ev-6', type: 'wa_chat', productId: 'prod-01', productTitle: 'Kopi Arabika Palasari Natural 200gr', villageId: 'des-01', villageName: 'Desa Wisata Suntenjaya', amount: 85000, timestamp: '2026-10-18T10:15:00Z' },
-  { id: 'ev-7', type: 'deal_completed', productId: 'prod-01', productTitle: 'Kopi Arabika Palasari Natural 200gr', villageId: 'des-01', villageName: 'Desa Wisata Suntenjaya', amount: 85000, timestamp: '2026-10-18T10:30:00Z' },
-  { id: 'ev-8', type: 'product_tap', productId: 'prod-04', productTitle: 'Tahu Susu Lembang Wangunsari', villageId: 'des-04', villageName: 'Desa Wisata Wangunsari', timestamp: '2026-10-18T11:00:00Z' },
-  { id: 'ev-9', type: 'wa_chat', productId: 'prod-02', productTitle: 'Paket Camping Pine Hill Cikole', villageId: 'des-02', villageName: 'Desa Wisata Cikole', amount: 450000, timestamp: '2026-10-18T11:22:00Z' },
-  { id: 'ev-10', type: 'search', query: 'tahu susu', villageId: 'des-04', timestamp: '2026-10-18T11:45:00Z' },
-  { id: 'ev-11', type: 'product_tap', productId: 'prod-01', productTitle: 'Kopi Arabika Palasari Natural 200gr', villageId: 'des-01', villageName: 'Desa Wisata Suntenjaya', timestamp: '2026-10-18T12:05:00Z' },
-  { id: 'ev-12', type: 'deal_completed', productId: 'prod-02', productTitle: 'Paket Camping Pine Hill Cikole', villageId: 'des-02', villageName: 'Desa Wisata Cikole', amount: 450000, timestamp: '2026-10-18T12:30:00Z' }
-];
-
 export const getStoredEvents = (): InteractionEvent[] => {
-  if (typeof window === 'undefined') return INITIAL_EVENTS;
+  if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY_EVENTS);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(INITIAL_EVENTS));
-      return INITIAL_EVENTS;
-    }
-    return JSON.parse(raw);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return INITIAL_EVENTS;
+    return [];
+  }
+};
+
+export const clearStoredEvents = (): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(STORAGE_KEY_EVENTS);
+  } catch {
+    // ignore storage error
+  }
+};
+
+export const syncStoredEvents = (events: InteractionEvent[]): void => {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(events.slice(0, 500)));
+  } catch {
+    // ignore storage error
+  }
+};
+
+export const fetchRemoteEvents = async (): Promise<InteractionEvent[] | null> => {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+  try {
+    const res = await fetch('/api/events');
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (Array.isArray(data?.events)) {
+      syncStoredEvents(data.events);
+      return data.events;
+    }
+    return null;
+  } catch {
+    return null;
   }
 };
 
@@ -64,6 +81,17 @@ export const saveEvent = (event: Omit<InteractionEvent, 'id' | 'timestamp'>): In
       localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(updated));
     } catch {
       // storage quota or private browsing
+    }
+
+    if (typeof fetch === 'function') {
+      fetch('/api/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newEvent),
+        keepalive: true
+      }).catch(() => {
+        // Offline or local vite dev without D1 binding
+      });
     }
   }
 
@@ -152,13 +180,18 @@ export const trackDealCompleted = (order: Order) => {
 
 // Calculate aggregated statistics for a specific village or whole region
 export const calculateAnalyticsStats = (events: InteractionEvent[], orders: Order[], villageId?: string): AnalyticsStats => {
-  // Filter events if villageId is specified and not 'all'
-  const filteredEvents = villageId && villageId !== 'all'
-    ? events.filter(e => !e.villageId || e.villageId === villageId)
+  const isScoped = Boolean(villageId && villageId !== 'all');
+
+  // Filter events: search events are global marketplace queries; all other events are strictly scoped by villageId
+  const filteredEvents = isScoped
+    ? events.filter(e => e.type === 'search' || e.villageId === villageId)
     : events;
 
-  const filteredOrders = villageId && villageId !== 'all'
-    ? orders.filter(o => !o.villageId || o.villageId === villageId)
+  const filteredOrders = isScoped
+    ? orders.filter(o =>
+        o.villageId === villageId ||
+        o.items.some(item => item.product.villageId === villageId)
+      )
     : orders;
 
   const totalViews = filteredEvents.filter(e => e.type === 'product_tap').length;
@@ -168,7 +201,14 @@ export const calculateAnalyticsStats = (events: InteractionEvent[], orders: Orde
 
   const completedOrders = filteredOrders.filter(o => o.status === 'selesai');
   const totalCompletedDeals = completedOrders.length;
-  const totalRevenue = completedOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+  const totalRevenue = completedOrders.reduce((sum, o) => {
+    if (!isScoped) return sum + (o.totalAmount || 0);
+    const matchingItems = o.items.filter(item => item.product.villageId === villageId);
+    if (matchingItems.length > 0) {
+      return sum + matchingItems.reduce((itemSum, item) => itemSum + getCartItemTotal(item), 0);
+    }
+    return sum + (o.villageId === villageId ? (o.totalAmount || 0) : 0);
+  }, 0);
 
   // Conversion rate: Completed Deals / WA Chats * 100
   const conversionRate = totalWaChats > 0

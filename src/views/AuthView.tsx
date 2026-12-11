@@ -43,9 +43,9 @@ export const AuthView: React.FC = () => {
 
     setIsLoading(true);
 
-    // Realistic brief loading before auth verification
-    setTimeout(() => {
-      const success = loginWithCredentials(usernameOrEmail, password);
+    // Brief loading before auth verification
+    setTimeout(async () => {
+      const success = await loginWithCredentials(usernameOrEmail, password);
       setIsLoading(false);
       if (!success) {
         setErrorMessage(
@@ -54,7 +54,7 @@ export const AuthView: React.FC = () => {
             : 'Username atau kata sandi yang Anda masukkan salah. Silakan coba lagi.'
         );
       }
-    }, 400);
+    }, 250);
   };
 
   return (

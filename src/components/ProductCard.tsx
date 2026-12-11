@@ -55,12 +55,11 @@ export const getCategoryBadge = (category: string, language: 'id' | 'en' = 'id')
 };
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product: rawProduct, layout = 'grid' }) => {
-  const { navigateTo, addToCart, recordProductTap, recordWhatsAppLead, t, language } = useApp();
+  const { navigateTo, addToCart, recordWhatsAppLead, t, language } = useApp();
   const product = getLocalizedProduct(rawProduct, language);
   const categoryBadge = getCategoryBadge(product.category, language);
 
   const handleCardClick = () => {
-    recordProductTap(rawProduct);
     navigateTo('product-detail', product.id);
   };
 

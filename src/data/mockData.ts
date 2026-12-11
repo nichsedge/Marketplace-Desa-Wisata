@@ -730,26 +730,4 @@ export const INITIAL_REVIEWS: Review[] = [
   }
 ];
 
-export const INITIAL_ORDERS: Order[] = [
-  {
-    id: 'ORD-2026-001',
-    customerName: 'Anisa Dian',
-    customerEmail: 'anisa@example.com',
-    customerPhone: '+6281234112233',
-    items: [
-      {
-        product: INITIAL_PRODUCTS[0],
-        quantity: 2
-      },
-      {
-        product: INITIAL_PRODUCTS[1],
-        quantity: 3
-      }
-    ],
-    totalAmount: 124000,
-    paymentMethod: 'WhatsApp Fast Checkout',
-    status: 'diproses',
-    createdAt: '02 Sep 2026, 09:30',
-    notes: 'Mohon dikirim pagi jam 08.00 WIB'
-  }
-];
+export const INITIAL_ORDERS: Order[] = [];

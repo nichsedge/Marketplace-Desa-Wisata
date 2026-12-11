@@ -75,10 +75,15 @@ export const SellerDashboardView: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'feed' | 'profile' | 'orders' | 'analytics'>('feed');
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<ProductCategory | 'all'>('all');
+  const [selectedSuperAdminVillageId, setSelectedSuperAdminVillageId] = useState<string>(villages[0]?.id || 'des-01');
   
   // Current active village for PIC
-  const activeVillageId = currentUser?.picVillageId || currentUser?.villageName ? 
-    (villages.find(v => v.name === currentUser?.villageName || v.id === currentUser?.picVillageId)?.id || 'des-01') : 'des-01';
+  const isSuperAdmin = currentUser?.picVillageId === 'all' || currentUser?.role === 'admin';
+  const activeVillageId = isSuperAdmin
+    ? selectedSuperAdminVillageId
+    : (currentUser?.picVillageId || currentUser?.villageName
+        ? (villages.find(v => v.name === currentUser?.villageName || v.id === currentUser?.picVillageId)?.id || 'des-01')
+        : 'des-01');
   
   const currentVillage = villages.find(v => v.id === activeVillageId) || villages[0];
   const villageProducts = products.filter(p => p.villageId === currentVillage.id);
@@ -86,7 +91,10 @@ export const SellerDashboardView: React.FC = () => {
     ? villageProducts 
     : villageProducts.filter(p => p.category === feedCategoryFilter);
 
-  const analyticsStats = getVillageAnalytics(currentVillage.id);
+  const analyticsStats = getVillageAnalytics(isSuperAdmin ? 'all' : currentVillage.id);
+  const scopedAnalyticsEvents = isSuperAdmin
+    ? analyticsEvents
+    : analyticsEvents.filter(ev => ev.type === 'search' || ev.villageId === currentVillage.id);
 
   // Edit village profile state
   const [editVillageName, setEditVillageName] = useState(currentVillage.name);
@@ -171,26 +179,42 @@ export const SellerDashboardView: React.FC = () => {
     };
   }, [showPostWizard, editingProduct]);
 
-  // Handle local image file upload for new post (Base64) - Supports Multiple Files
+  // Upload files to R2 (/api/upload) with FileReader DataURL fallback for offline/local vite dev
+  const uploadImagesToBackend = async (fileList: File[]): Promise<string[]> => {
+    const uploads = fileList.map(async (file) => {
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.url) return String(data.url);
+        }
+      } catch {
+        // Fallback to DataURL when running without R2 binding
+      }
+
+      return new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          resolve(typeof reader.result === 'string' ? reader.result : '');
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+
+    const results = await Promise.all(uploads);
+    return results.filter(Boolean);
+  };
+
+  // Handle local image file upload for new post - Supports Multiple Files
   const handleWizardMultiUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0) {
-      const fileList = Array.from(files);
-      const readPromises = fileList.map((file: File) => new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          if (typeof reader.result === 'string') resolve(reader.result);
-        };
-        reader.readAsDataURL(file);
-      }));
-
-      Promise.all(readPromises).then((newImages) => {
-        const validImages = newImages.filter(Boolean);
+      const fileList = Array.from(files) as File[];
+      uploadImagesToBackend(fileList).then((validImages) => {
         if (validImages.length > 0) {
-          setWizardImages(prev => {
-            const combined = [...prev, ...validImages];
-            return combined;
-          });
+          setWizardImages(prev => [...prev, ...validImages]);
           if (!wizardMainImage || !wizardImages.includes(wizardMainImage)) {
             setWizardMainImage(validImages[0]);
           }
@@ -233,21 +257,12 @@ export const SellerDashboardView: React.FC = () => {
     }
   };
 
-  // Handle local image file upload for editing product (Base64) - Supports Multiple Files
+  // Handle local image file upload for editing product - Supports Multiple Files
   const handleEditMultiUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0 && editingProduct) {
-      const fileList = Array.from(files);
-      const readPromises = fileList.map((file: File) => new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          if (typeof reader.result === 'string') resolve(reader.result);
-        };
-        reader.readAsDataURL(file);
-      }));
-
-      Promise.all(readPromises).then((newImages) => {
-        const validImages = newImages.filter(Boolean);
+      const fileList = Array.from(files) as File[];
+      uploadImagesToBackend(fileList).then((validImages) => {
         if (validImages.length > 0) {
           const currentGal = editingProduct.gallery || [editingProduct.image];
           const updatedGal = [...currentGal, ...validImages];
@@ -417,9 +432,9 @@ export const SellerDashboardView: React.FC = () => {
   };
 
   // Village-specific orders & revenue based on PIC role
-  const villageOrders = (currentUser?.picVillageId === 'all' || currentUser?.role === 'admin')
+  const villageOrders = isSuperAdmin
     ? orders
-    : orders.filter(o => o.items.some(item => item.product.villageId === currentVillage.id));
+    : orders.filter(o => o.villageId === currentVillage.id || o.items.some(item => item.product.villageId === currentVillage.id));
 
   // Stats calculation
   const totalRevenue = villageOrders.reduce((sum, o) => sum + o.totalAmount, 0);
@@ -483,6 +498,25 @@ export const SellerDashboardView: React.FC = () => {
           <p className="text-xs sm:text-sm text-stone-300 max-w-xl leading-relaxed">
             Admin Aktif: <strong className="text-amber-300">{currentUser?.name || currentVillage.managerName}</strong> · Kelola konten riil destinasi, foto aktual, dan pesanan wisatawan.
           </p>
+          {isSuperAdmin && (
+            <div className="pt-1 flex items-center gap-2">
+              <label htmlFor="superadmin-village-select" className="text-xs font-semibold text-amber-300">
+                Kelola Desa:
+              </label>
+              <select
+                id="superadmin-village-select"
+                value={selectedSuperAdminVillageId}
+                onChange={(e) => setSelectedSuperAdminVillageId(e.target.value)}
+                className="px-3 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400/40 text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer"
+              >
+                {villages.map(v => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* Actions */}
@@ -977,7 +1011,7 @@ export const SellerDashboardView: React.FC = () => {
                   <Activity className="w-5 h-5" />
                 </span>
                 <h3 className="font-bold text-stone-900 text-base sm:text-lg font-serif-title">
-                  Statistik & Corong Konversi Pengunjung ({currentVillage.name})
+                  Statistik & Corong Konversi Pengunjung ({isSuperAdmin ? 'Kawasan Lembang' : currentVillage.name})
                 </h3>
               </div>
               <p className="text-xs text-stone-500 mt-1">
@@ -1105,7 +1139,7 @@ export const SellerDashboardView: React.FC = () => {
             </div>
 
             <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-              {analyticsEvents.slice(0, 10).map((ev) => (
+              {scopedAnalyticsEvents.length > 0 ? scopedAnalyticsEvents.slice(0, 10).map((ev) => (
                 <div key={ev.id} className="flex items-center justify-between p-3 rounded-2xl bg-stone-50 border border-stone-100 text-xs">
                   <div className="flex items-center gap-3">
                     <span className={`p-1.5 rounded-xl ${
@@ -1127,7 +1161,7 @@ export const SellerDashboardView: React.FC = () => {
                          `Pengunjung membuka detail: "${ev.productTitle || 'Produk'}"`}
                       </p>
                       <p className="text-[10px] text-stone-400">
-                        {ev.villageName || currentVillage.name}
+                        {ev.type === 'search' ? 'Pencarian Global Marketplace' : (ev.villageName || currentVillage.name)}
                       </p>
                     </div>
                   </div>
@@ -1136,7 +1170,11 @@ export const SellerDashboardView: React.FC = () => {
                     {new Date(ev.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
-              ))}
+              )) : (
+                <p className="text-xs text-stone-400 italic py-4 text-center">
+                  Belum ada aktivitas pengunjung yang terekam.
+                </p>
+              )}
             </div>
           </div>
         </div>

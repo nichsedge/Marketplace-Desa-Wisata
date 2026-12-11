@@ -1,52 +1,27 @@
 // functions/api/midtrans-token.ts
 // Cloudflare Pages Functions - Zero-config migration fallback for Midtrans Snap Token
 
-interface Env {
-  MIDTRANS_SERVER_KEY?: string;
-  VITE_MIDTRANS_IS_PRODUCTION?: string;
-}
-
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
+import { CORS_HEADERS, PagesEnv, errorResponse, handleOptions, jsonResponse } from './_shared';
 
 export async function onRequestOptions() {
-  return new Response(null, {
-    status: 204,
-    headers: CORS_HEADERS,
-  });
+  return handleOptions();
 }
 
-export async function onRequestPost(context: { request: Request; env: Env }) {
+export async function onRequestPost(context: { request: Request; env: PagesEnv }) {
   try {
     const body: any = await context.request.json();
     const { orderId, grossAmount, customerDetails, items } = body || {};
 
     if (!orderId || !grossAmount) {
-      return new Response(JSON.stringify({ error: 'Missing orderId or grossAmount' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
-      });
+      return errorResponse('Missing orderId or grossAmount', 400);
     }
 
     const serverKey = context.env.MIDTRANS_SERVER_KEY?.trim();
-    const isProd = context.env.VITE_MIDTRANS_IS_PRODUCTION === 'true';
-
     if (!serverKey) {
-      return new Response(JSON.stringify({ error: 'MIDTRANS_SERVER_KEY is not configured on Cloudflare Pages' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
-      });
+      return errorResponse('MIDTRANS_SERVER_KEY is not configured on Cloudflare Pages', 500);
     }
 
-    if (isProd && serverKey.startsWith('SB-')) {
-      return new Response(JSON.stringify({ error: 'Invalid Midtrans config: Production mode cannot use a Sandbox server key' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
-      });
-    }
+    const isProd = context.env.VITE_MIDTRANS_IS_PRODUCTION === 'true' && !serverKey.startsWith('SB-');
 
     const snapUrl = isProd
       ? 'https://app.midtrans.com/snap/v1/transactions'
@@ -113,20 +88,11 @@ export async function onRequestPost(context: { request: Request; env: Env }) {
     const data = await midtransRes.json();
 
     if (!midtransRes.ok) {
-      return new Response(JSON.stringify({ error: 'Midtrans gateway error', details: data }), {
-        status: midtransRes.status,
-        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
-      });
+      return jsonResponse({ error: 'Midtrans gateway error', details: data }, midtransRes.status);
     }
 
-    return new Response(JSON.stringify({ token: data.token, redirect_url: data.redirect_url }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
-    });
+    return jsonResponse({ token: data.token, redirect_url: data.redirect_url }, 200);
   } catch (err: any) {
-    return new Response(JSON.stringify({ error: 'Failed to create token', message: err?.message }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
-    });
+    return jsonResponse({ error: 'Failed to create token', message: err?.message }, 500);
   }
 }

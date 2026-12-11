@@ -68,15 +68,16 @@
 - **Runtime & Package Manager:** **Bun** (`bun` v1.3+)
 - **Frontend SPA:** React 19 + TypeScript + Vite 6
 - **Styling:** Tailwind CSS v4 + Motion (`framer-motion`) + Lucide React
-- **Hosting / Deployment:** Vercel SPA (Hobby tier gratis, konfigurasi rewrite di `vercel.json`).
+- **Hosting / Deployment:** Cloudflare Pages (`sabalembang`, fullstack dengan `functions/api/*`, D1 `sabalembang-db`, dan R2 `sabalembang-media`) serta fallback Vercel SPA (`vercel.json` + `api/midtrans-token.ts`).
 - **Domain Target:** Menyesuaikan konfigurasi domain klien (*Custom Domain*)
-- **Aset Gambar & Video Lokal:** Seluruh aset foto katalog produk dan galeri desa tersimpan lokal di `public/images/`. Video lokal terkompresi tersimpan di `public/videos/` dan mendukung embed eksternal YouTube / Vimeo.
+- **Aset Gambar & Video:** Aset katalog statis tersimpan di `public/images/` dan `public/videos/` (disajikan langsung via Pages CDN). Foto baru yang diunggah Admin Desa via dasbor disimpan di Cloudflare R2 (`sabalembang-media`) melalui `/api/upload` dan disajikan lewat `/api/media`.
 - **Bilingual Support (ID/EN):** Menggunakan kamus i18n terstruktur di `src/i18n/translations.ts` dengan toggle bahasa di Navbar & Footer tanpa perlu library pihak ketiga berlebih.
-- **Visitor Funnel Tracking (Opsi A - Hybrid Deal Confirmation):** Pelacakan aktivitas pengunjung berbasis client-side `localStorage` + integrasi GA4 (`trackProductTap`, `trackSearchQuery`, `trackWhatsAppClick`, `trackDealCompleted`). Admin Desa mengonfirmasi pesanan lunas langsung di dasbor sehingga konversi dan omzet terhitung otomatis tanpa butuh server backend berbayar.
+- **Backend & Single Source of Truth (Cloudflare D1):** D1 (`sabalembang-db`) menjadi sumber kebenaran tunggal untuk `products`, `villages`, `reviews`, `orders`, dan `analytics_events` (tanpa merging diff/tombstone `deletedIds`). Data statis `INITIAL_*` hanya menjadi fallback offline/dev. Endpoint sensitif (`GET /api/orders`, `GET /api/events`, mutasi katalog/order) wajib terproteksi `requireAdmin` dengan scoping `picVillageId`, dan `saba_session` wajib ditandatangani dengan `AUTH_SECRET` (atau `MIDTRANS_SERVER_KEY`, tanpa hardcoded secret fallback).
 - **Midtrans Payment Gateway (Snap API Sandbox):**
   - **Arsitektur Zero-Lock-In:**
     - *Vercel Serverless Function:* `api/midtrans-token.ts` (Server Key aman di `.env`, tidak bocor ke client JS bundle).
     - *Cloudflare Pages Function Fallback:* `functions/api/midtrans-token.ts` (zero-config fallback siap pakai jika migrasi ke Cloudflare).
+    - *Auto Sandbox Fallback:* Jika Client Key atau Server Key masih berawalan `SB-`, sistem otomatis menggunakan endpoint Sandbox meskipun `VITE_MIDTRANS_IS_PRODUCTION=true`.
     - *Local Dev Middleware:* Di-handle langsung via custom plugin di `vite.config.ts` sehingga `bun run dev` langsung bisa uji coba pembayaran Sandbox di laptop.
   - *Frontend Snap Modal:* Script `snap.js` di `index.html` dan helper di `src/utils/midtrans.ts` memunculkan modal resmi Snap (QRIS, VA Bank, E-Wallet).
   - *Auto Deal Completion & Clean PDF E-Ticket:* Pembayaran sukses otomatis memperbarui pesanan menjadi Lunas (`selesai`), memicu `trackDealCompleted`, dan membuka E-Ticket resmi yang dioptimasi khusus untuk cetak/PDF (`@media print` bersih tanpa navbar/footer/backdrop gelap) serta tombol unduh PDF resmi Midtrans (`midtransPdfUrl`).
@@ -108,6 +109,10 @@ bun test
 
 # Production Build
 bun run build
+
+# Sync / Seed Static Catalog & Villages to D1 (Single Source of Truth)
+bun run scripts/seed_d1.ts --local
+bun run scripts/seed_d1.ts --remote
 
 # Development Server
 bun run dev
@@ -152,7 +157,11 @@ Ketika user/klien mengabarkan penambahan data baru, seluruh AI Agent **WAJIB** m
    - Mengonversi harga teks ke angka nominal integer rupiah.
    - Mengaitkan desa ke salah satu dari 8 Desa Wisata (`des-01` s/d `des-08`).
    - Meng-generate produk baru ke `src/data/realProducts.ts` dengan metadata `dataSource: 'real'` dan `isDummy: false`.
-4. Jalankan verifikasi integritas build:
+4. Sinkronkan katalog terbaru ke D1 (`sabalembang-db`):
+   ```bash
+   bun run scripts/seed_d1.ts --local && bun run scripts/seed_d1.ts --remote
+   ```
+5. Jalankan verifikasi integritas build:
    ```bash
    bun run lint && bun run build
    ```

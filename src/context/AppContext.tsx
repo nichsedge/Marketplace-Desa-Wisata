@@ -5,6 +5,7 @@ import { getCartItemTotal } from '../utils/booking';
 import { translations, Language, TranslationKey } from '../i18n/translations';
 import { 
   getStoredEvents, 
+  fetchRemoteEvents,
   trackProductTap, 
   trackSearchQuery, 
   trackWhatsAppClick, 
@@ -91,7 +92,7 @@ interface AppContextType {
   // User Auth (Admin / PIC only)
   currentUser: User | null;
   login: (user: User) => void;
-  loginWithCredentials: (usernameOrEmail: string, password: string) => boolean;
+  loginWithCredentials: (usernameOrEmail: string, password: string) => Promise<boolean>;
   logout: () => void;
 
   // Seller / PIC Dashboard Actions
@@ -126,6 +127,20 @@ interface AppContextType {
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
+
+const STORAGE_KEY_ORDERS = 'saba_orders_v1';
+
+const getStoredOrders = (): Order[] => {
+  if (typeof window === 'undefined') return INITIAL_ORDERS;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_ORDERS);
+    if (!raw) return INITIAL_ORDERS;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : INITIAL_ORDERS;
+  } catch {
+    return INITIAL_ORDERS;
+  }
+};
 
 const getInitialPage = (): PageRoute => {
   if (typeof window === 'undefined') return 'home';
@@ -238,8 +253,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [villages, setVillages] = useState<Village[]>(INITIAL_VILLAGES);
   const [reviews, setReviews] = useState<Review[]>(INITIAL_REVIEWS);
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  const [orders, setOrders] = useState<Order[]>(() => getStoredOrders());
   const [cart, setCart] = useState<CartItem[]>([]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_ORDERS, JSON.stringify(orders));
+      } catch {
+        // ignore storage error
+      }
+    }
+  }, [orders]);
+
+  // Hydrate auth session, catalog overrides, and reviews from D1; orders & analytics only when authenticated
+  useEffect(() => {
+    let active = true;
+    const hydrateFromD1 = async () => {
+      try {
+        const [authRes, productsRes, villagesRes, reviewsRes] = await Promise.all([
+          fetch('/api/auth').then(r => (r.ok ? r.json() : null)).catch(() => null),
+          fetch('/api/products').then(r => (r.ok ? r.json() : null)).catch(() => null),
+          fetch('/api/villages').then(r => (r.ok ? r.json() : null)).catch(() => null),
+          fetch('/api/reviews').then(r => (r.ok ? r.json() : null)).catch(() => null)
+        ]);
+        if (!active) return;
+
+        if (authRes?.user) {
+          setCurrentUser(authRes.user);
+          const [ordersRes, remoteEvents] = await Promise.all([
+            fetch('/api/orders').then(r => (r.ok ? r.json() : null)).catch(() => null),
+            fetchRemoteEvents()
+          ]);
+          if (!active) return;
+          if (Array.isArray(ordersRes?.orders)) {
+            setOrders(ordersRes.orders);
+          }
+          if (remoteEvents) {
+            setAnalyticsEvents(remoteEvents);
+          }
+        }
+
+        if (productsRes && Array.isArray(productsRes.products) && productsRes.products.length > 0) {
+          setProducts(productsRes.products);
+        }
+
+        if (villagesRes && Array.isArray(villagesRes.villages) && villagesRes.villages.length > 0) {
+          setVillages(villagesRes.villages);
+        }
+
+        if (reviewsRes && Array.isArray(reviewsRes.reviews) && reviewsRes.reviews.length > 0) {
+          setReviews(reviewsRes.reviews);
+        }
+      } catch {
+        // Fallback to localStorage/static data when running without Pages D1 binding
+      }
+    };
+    hydrateFromD1();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // User auth state: Default is null (Regular Buyer/Guest doesn't need login)
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -391,6 +465,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAnalyticsEvents(getStoredEvents());
 
     setOrders(prev => [newOrder, ...prev]);
+    fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newOrder),
+      keepalive: true
+    }).catch(() => {});
     clearCart();
     showToast(
       language === 'id'
@@ -411,18 +491,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Selamat datang kembali, ${user.name}!`, 'success');
   };
 
-  const loginWithCredentials = (usernameOrEmail: string, pass: string): boolean => {
+  const loginWithCredentials = async (usernameOrEmail: string, pass: string): Promise<boolean> => {
     const cleanId = usernameOrEmail.trim().toLowerCase();
     const cleanPass = pass.trim();
 
-    // Check Super Admin Kawasan master login
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usernameOrEmail: cleanId, password: cleanPass })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.user) {
+          setCurrentUser(data.user);
+          Promise.all([
+            fetch('/api/orders').then(r => (r.ok ? r.json() : null)).catch(() => null),
+            fetchRemoteEvents()
+          ]).then(([ordersRes, remoteEvents]) => {
+            if (Array.isArray(ordersRes?.orders)) setOrders(ordersRes.orders);
+            if (remoteEvents) setAnalyticsEvents(remoteEvents);
+          });
+          showToast(`Login berhasil! Selamat datang ${data.user.name}.`, 'success');
+          navigateTo('dashboard');
+          return true;
+        }
+      } else if (res.status === 401 || res.status === 400) {
+        showToast('Username atau password PIC salah. Silakan periksa kredensial demo.', 'error');
+        return false;
+      }
+    } catch {
+      // Fallback to local auth only when /api/auth is unavailable (plain vite dev)
+    }
+
+    if (!import.meta.env.DEV) {
+      showToast('Layanan autentikasi sedang tidak tersedia. Silakan coba lagi.', 'error');
+      return false;
+    }
+
+    // Check Super Admin Kawasan master login (local dev fallback)
     if (
-      (cleanId === 'admin.lembang' || cleanId === 'admin@sabalembang.id' || cleanId === 'admin@sabalembang.id' || cleanId === 'admin') &&
+      (cleanId === 'admin.lembang' || cleanId === 'admin@sabalembang.id' || cleanId === 'admin') &&
       (cleanPass === 'lembang2026' || cleanPass === 'admin123')
     ) {
       const superAdminPic: User = {
         ...MOCK_PICS[0],
         name: 'Admin Kawasan Saba Lembang',
+        picVillageId: 'all',
+        picVillageName: 'Kawasan Lembang',
         picRoleTitle: 'Super Administrator Kawasan Lembang'
       };
       setCurrentUser(superAdminPic);
@@ -431,7 +548,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return true;
     }
 
-    // Match against official PIC accounts (supports pic.* or admin.* and gudang123/gudangkahuripan123)
+    // Match against official PIC accounts (local dev fallback)
     const matchedPic = MOCK_PICS.find(p => {
       const userMatch =
         (p.username && p.username.toLowerCase() === cleanId) ||
@@ -459,6 +576,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = () => {
     setCurrentUser(null);
+    fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+      keepalive: true
+    }).catch(() => {});
     showToast('Anda telah keluar dari sesi PIC/Admin.', 'info');
     navigateTo('home');
   };
@@ -472,26 +595,62 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       totalReviews: 1
     };
     setProducts(prev => [created, ...prev]);
+    fetch('/api/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(created),
+      keepalive: true
+    }).catch(() => {});
     showToast(`Produk baru "${created.title}" berhasil diterbitkan!`, 'success');
   };
 
   const updateProduct = (updatedProd: Product) => {
     setProducts(prev => prev.map(p => p.id === updatedProd.id ? updatedProd : p));
+    fetch('/api/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedProd),
+      keepalive: true
+    }).catch(() => {});
     showToast(`Data produk "${updatedProd.title}" berhasil diperbarui.`, 'success');
   };
 
   const deleteProduct = (productId: string) => {
+    const target = products.find(p => p.id === productId);
     setProducts(prev => prev.filter(p => p.id !== productId));
+    const params = new URLSearchParams({ id: productId });
+    if (target?.villageId) params.set('villageId', target.villageId);
+    fetch(`/api/products?${params.toString()}`, {
+      method: 'DELETE',
+      keepalive: true
+    }).catch(() => {});
     showToast('Produk berhasil dihapus.', 'info');
   };
 
   const updateOrderStatus = (orderId: string, status: OrderStatus) => {
+    const targetOrder = orders.find(o => o.id === orderId);
+    if (status === 'selesai' && targetOrder && targetOrder.status !== 'selesai') {
+      trackDealCompleted(targetOrder);
+      setAnalyticsEvents(getStoredEvents());
+    }
     setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status } : o));
+    fetch('/api/orders', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: orderId, status }),
+      keepalive: true
+    }).catch(() => {});
     showToast(`Status pesanan #${orderId} diubah menjadi "${status}".`, 'success');
   };
 
   const updateVillage = (updatedVillage: Village) => {
     setVillages(prev => prev.map(v => v.id === updatedVillage.id ? updatedVillage : v));
+    fetch('/api/villages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedVillage),
+      keepalive: true
+    }).catch(() => {});
     showToast(`Data profil "${updatedVillage.name}" berhasil diperbarui.`, 'success');
   };
 
@@ -507,6 +666,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       userRole: 'Wisatawan Terverifikasi'
     };
     setReviews(prev => [newRev, ...prev]);
+    fetch('/api/reviews', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newRev),
+      keepalive: true
+    }).catch(() => {});
 
     // update product rating & review count
     setProducts(prev => prev.map(p => {
@@ -572,17 +737,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setOrders(prev => [newOrder, ...prev]);
+    fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newOrder),
+      keepalive: true
+    }).catch(() => {});
     return newOrder;
   };
 
   const confirmOrderDeal = (orderId: string) => {
     const targetOrder = orders.find(o => o.id === orderId);
-    if (targetOrder) {
-      trackDealCompleted(targetOrder);
-      setAnalyticsEvents(getStoredEvents());
+    if (targetOrder && targetOrder.status !== 'selesai') {
+      updateOrderStatus(orderId, 'selesai');
+      showToast(language === 'id' ? `Pesanan #${orderId} telah dikonfirmasi DEAL / LUNAS!` : `Order #${orderId} confirmed as COMPLETED / PAID!`, 'success');
     }
-    updateOrderStatus(orderId, 'selesai');
-    showToast(language === 'id' ? `Pesanan #${orderId} telah dikonfirmasi DEAL / LUNAS!` : `Order #${orderId} confirmed as COMPLETED / PAID!`, 'success');
   };
 
   const cancelOrder = (orderId: string) => {
