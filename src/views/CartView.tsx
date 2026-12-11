@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { WHATSAPP_PHONE, formatWhatsAppUrl, createCartWhatsAppMessage } from '../utils/whatsapp';
 import { getLocalizedProduct } from '../i18n/productTranslations';
+import { downloadReceiptPng, getReceiptStatusLabel } from '../utils/receiptDownload';
 import { createMidtransSnapToken, openSnapPaymentModal, loadSnapScript } from '../utils/midtrans';
 
 export const CartView: React.FC = () => {
@@ -604,11 +605,11 @@ export const CartView: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="receipt-modal-title"
-          className="fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in print:static print:inset-auto print:bg-white print:p-0 print:m-0 print:overflow-visible print:block"
+          className="fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 overflow-y-auto animate-in fade-in print:static print:inset-auto print:bg-white print:p-0 print:m-0 print:overflow-visible print:block"
           onClick={() => { setCompletedOrder(null); navigateTo('home'); }}
         >
           <div 
-            className="bg-white max-w-lg w-full rounded-3xl p-6 sm:p-8 shadow-2xl border border-stone-200 space-y-6 relative my-8 print:m-0 print:p-8 print:border print:border-stone-300 print:shadow-none print:max-w-none print:w-full print:rounded-2xl"
+            className="bg-white max-w-lg w-full rounded-3xl p-6 sm:p-8 shadow-2xl border border-stone-200 space-y-6 relative my-4 sm:my-auto print:m-0 print:p-8 print:border print:border-stone-300 print:shadow-none print:max-w-none print:w-full print:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             
@@ -661,9 +662,7 @@ export const CartView: React.FC = () => {
               <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs ${
                 completedOrder.status === 'selesai' ? 'bg-emerald-700 text-white' : 'bg-amber-600 text-white'
               }`}>
-                {completedOrder.status === 'selesai'
-                  ? (language === 'en' ? 'Paid / Verified' : 'Lunas Terverifikasi')
-                  : (language === 'en' ? 'Confirmed by Village Admin' : 'Terkonfirmasi Admin Desa')}
+                {getReceiptStatusLabel(completedOrder, language)}
               </span>
             </div>
 
@@ -738,19 +737,88 @@ export const CartView: React.FC = () => {
               </div>
             </div>
 
+            {/* Warning: Check payment status only via WhatsApp */}
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2">
+              <p className="text-xs sm:text-sm font-extrabold text-center text-amber-900">
+                {language === 'en'
+                  ? '❗ Check payment status only via WhatsApp ❗'
+                  : '❗ Cek status pembayaran hanya melalui WhatsApp ❗'}
+              </p>
+              <a
+                href={formatWhatsAppUrl(
+                  WHATSAPP_PHONE,
+                  language === 'en'
+                    ? `Hello Saba Lembang Admin, I would like to check the payment status for Reservation ID ${completedOrder.id} (${completedOrder.customerName}).`
+                    : `Halo Admin Saba Lembang, saya ingin cek status pembayaran untuk ID Reservasi ${completedOrder.id} (${completedOrder.customerName}).`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors print:hidden"
+              >
+                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {language === 'en' ? 'Check Status via WhatsApp' : 'Cek Status via WhatsApp'}
+                </span>
+              </a>
+            </div>
+
             {/* Actions (Hidden when printing) */}
-            <div className="space-y-2 pt-2 print:hidden">
+            <div className="space-y-2 pt-1 print:hidden">
               <button
-                onClick={() => window.print()}
-                className="w-full py-3.5 bg-emerald-800 hover:bg-emerald-900 text-amber-200 font-bold rounded-2xl text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 transition-all hover:scale-[1.01]"
+                type="button"
+                onClick={() => {
+                  const ok = downloadReceiptPng(completedOrder, language);
+                  if (ok) {
+                    showToast(
+                      language === 'en'
+                        ? 'E-Ticket image downloaded successfully.'
+                        : 'Resi E-Ticket (PNG) berhasil diunduh ke perangkat Anda.',
+                      'success'
+                    );
+                  }
+                }}
+                className="w-full py-3.5 bg-emerald-800 hover:bg-emerald-900 text-amber-200 font-bold rounded-2xl text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 transition-all hover:scale-[1.01] cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>{language === 'en' ? 'Download E-Ticket (PNG)' : 'Unduh Resi / E-Ticket (PNG)'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window.print === 'function') {
+                    window.print();
+                  } else {
+                    showToast(
+                      language === 'en'
+                        ? 'Browser print is unavailable here. Please use Download E-Ticket (PNG) above.'
+                        : 'Fitur cetak browser tidak tersedia di perangkat ini. Gunakan tombol Unduh Resi (PNG) di atas.',
+                      'info'
+                    );
+                  }
+                }}
+                className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold rounded-2xl text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
                 <span>{language === 'en' ? 'Print / Save as PDF (Official Receipt)' : 'Cetak / Simpan PDF (Resi Resmi)'}</span>
               </button>
 
+              {completedOrder.midtransPdfUrl && (
+                <a
+                  href={completedOrder.midtransPdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 bg-stone-50 hover:bg-stone-100 text-stone-700 border border-stone-200 font-bold rounded-2xl text-xs flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{language === 'en' ? 'Midtrans Payment Guide (PDF)' : 'Panduan Pembayaran Midtrans (PDF)'}</span>
+                </a>
+              )}
+
               <button
+                type="button"
                 onClick={() => { setCompletedOrder(null); navigateTo('home'); }}
-                className="w-full py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold rounded-2xl text-xs transition-colors"
+                className="w-full py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold rounded-2xl text-xs transition-colors cursor-pointer"
               >
                 {language === 'en' ? 'Return to Home' : 'Kembali ke Beranda'}
               </button>

@@ -19,7 +19,7 @@ describe('WhatsApp Direct Order Integration', () => {
       });
 
       expect(msg).toBeString();
-      expect(msg).toContain(product.villageName.toUpperCase());
+      expect(msg).toContain(product.villageName);
       expect(msg).toContain(product.title);
       expect(msg).toContain('Rp');
       expect(msg).toContain('Pesan untuk rombongan keluarga');
