@@ -31,8 +31,23 @@ export async function onRequestPost(context: { request: Request; env: Env }) {
       });
     }
 
-    const serverKey = context.env.MIDTRANS_SERVER_KEY || 'SB-Mid-server-80uhszC-U-x.iH7pnFqIm~wo';
+    const serverKey = context.env.MIDTRANS_SERVER_KEY?.trim();
     const isProd = context.env.VITE_MIDTRANS_IS_PRODUCTION === 'true';
+
+    if (!serverKey) {
+      return new Response(JSON.stringify({ error: 'MIDTRANS_SERVER_KEY is not configured on Cloudflare Pages' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
+
+    if (isProd && serverKey.startsWith('SB-')) {
+      return new Response(JSON.stringify({ error: 'Invalid Midtrans config: Production mode cannot use a Sandbox server key' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+      });
+    }
+
     const snapUrl = isProd
       ? 'https://app.midtrans.com/snap/v1/transactions'
       : 'https://app.sandbox.midtrans.com/snap/v1/transactions';

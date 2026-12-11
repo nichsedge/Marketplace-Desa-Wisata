@@ -33,7 +33,7 @@ declare global {
   }
 }
 
-const CLIENT_KEY = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || 'SB-Mid-client-Mmm663wC3FYR8APA';
+const CLIENT_KEY = import.meta.env.VITE_MIDTRANS_CLIENT_KEY?.trim() || '';
 const IS_PROD = import.meta.env.VITE_MIDTRANS_IS_PRODUCTION === 'true';
 const SNAP_SCRIPT_URL = IS_PROD
   ? 'https://app.midtrans.com/snap/snap.js'
@@ -47,6 +47,14 @@ let snapPromise: Promise<void> | null = null;
 export function loadSnapScript(): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve();
 
+  if (!CLIENT_KEY) {
+    return Promise.reject(new Error('VITE_MIDTRANS_CLIENT_KEY belum dikonfigurasi.'));
+  }
+
+  if (IS_PROD && CLIENT_KEY.startsWith('SB-')) {
+    return Promise.reject(new Error('Konfigurasi Midtrans tidak valid: Production mode tidak boleh memakai Sandbox Client Key.'));
+  }
+
   if (window.snap) {
     return Promise.resolve();
   }
@@ -56,11 +64,13 @@ export function loadSnapScript(): Promise<void> {
   }
 
   snapPromise = new Promise<void>((resolve, reject) => {
-    // Check if script tag already exists
-    const existing = document.querySelector(`script[src*="midtrans.com/snap/snap.js"]`);
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${SNAP_SCRIPT_URL}"]`);
     if (existing) {
       existing.addEventListener('load', () => resolve());
-      existing.addEventListener('error', () => reject(new Error('Failed to load Midtrans Snap script')));
+      existing.addEventListener('error', () => {
+        snapPromise = null;
+        reject(new Error('Failed to load Midtrans Snap script'));
+      });
       return;
     }
 

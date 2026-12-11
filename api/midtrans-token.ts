@@ -67,8 +67,19 @@ export default async function handler(req: IncomingMessage & { body?: any }, res
       return;
     }
 
-    const serverKey = process.env.MIDTRANS_SERVER_KEY || 'SB-Mid-server-80uhszC-U-x.iH7pnFqIm~wo';
+    const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim();
     const isProd = process.env.VITE_MIDTRANS_IS_PRODUCTION === 'true';
+
+    if (!serverKey) {
+      sendJson(500, { error: 'MIDTRANS_SERVER_KEY is not configured on the server' });
+      return;
+    }
+
+    if (isProd && serverKey.startsWith('SB-')) {
+      sendJson(500, { error: 'Invalid Midtrans config: Production mode cannot use a Sandbox server key' });
+      return;
+    }
+
     const snapUrl = isProd
       ? 'https://app.midtrans.com/snap/v1/transactions'
       : 'https://app.sandbox.midtrans.com/snap/v1/transactions';

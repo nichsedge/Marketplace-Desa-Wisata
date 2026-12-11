@@ -5,7 +5,7 @@ import {defineConfig, loadEnv} from 'vite';
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const serverKey = env.MIDTRANS_SERVER_KEY || 'SB-Mid-server-80uhszC-U-x.iH7pnFqIm~wo';
+  const serverKey = env.MIDTRANS_SERVER_KEY?.trim() || '';
   const isProd = env.VITE_MIDTRANS_IS_PRODUCTION === 'true';
 
   return {
@@ -17,6 +17,18 @@ export default defineConfig(({mode}) => {
         configureServer(server) {
           server.middlewares.use('/api/midtrans-token', async (req, res) => {
             if (req.method === 'POST') {
+              if (!serverKey) {
+                res.statusCode = 500;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({error: 'MIDTRANS_SERVER_KEY is not configured in .env'}));
+                return;
+              }
+              if (isProd && serverKey.startsWith('SB-')) {
+                res.statusCode = 500;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({error: 'Invalid Midtrans config: Production mode cannot use a Sandbox server key'}));
+                return;
+              }
               let raw = '';
               req.on('data', (chunk: Buffer) => {
                 raw += chunk.toString();
