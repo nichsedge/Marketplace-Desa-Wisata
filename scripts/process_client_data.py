@@ -468,6 +468,7 @@ def generate_real_products(media_map: dict) -> list[dict]:
                 "Kemasan Alumunium Foil Zipper + Valve Udara"
             ],
             "stockQuota": 150,
+            "videoUrl": "/videos/kopi-palasari-roasting.mp4",
             "isAvailable": True,
             "isFeatured": True,
             "isDummy": False,
@@ -774,6 +775,7 @@ def generate_real_products(media_map: dict) -> list[dict]:
                 }
             ],
             "stockQuota": 50,
+            "videoUrl": "/videos/offroad-cikole-preview.mp4",
             "isAvailable": True,
             "isFeatured": True,
             "isDummy": False,
@@ -949,6 +951,7 @@ def generate_real_products(media_map: dict) -> list[dict]:
                 "Didampingi Pengrawit & Seniman Senior Desa"
             ],
             "stockQuota": 40,
+            "videoUrl": "https://www.youtube.com/watch?v=FfC5W5U0b1w",
             "isAvailable": True,
             "isFeatured": True,
             "isDummy": False,
