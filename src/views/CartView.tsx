@@ -138,6 +138,12 @@ export const CartView: React.FC = () => {
               }
             );
             setCompletedOrder(order);
+            showToast(
+              language === 'en'
+                ? 'Thank you for shopping at Saba Lembang! Your E-Ticket is ready.'
+                : 'Terima kasih telah berbelanja di Saba Lembang! E-Ticket Anda sudah siap.',
+              'success'
+            );
           },
           onPending: (result) => {
             setIsProcessingPayment(false);
@@ -209,6 +215,12 @@ export const CartView: React.FC = () => {
 
     const order = placeOrder(customerName, customerEmail, customerPhone, paymentMethod, notes);
     setCompletedOrder(order);
+    showToast(
+      language === 'en'
+        ? 'Thank you for shopping at Saba Lembang! Your E-Ticket is ready.'
+        : 'Terima kasih telah berbelanja di Saba Lembang! E-Ticket Anda sudah siap.',
+      'success'
+    );
   };
 
   return (
@@ -648,6 +660,20 @@ export const CartView: React.FC = () => {
                 {language === 'en'
                   ? 'Integrated Tourism & Agro-tourism Network of Lembang Region, West Bandung'
                   : 'Jaringan Pariwisata & Agrowisata Terpadu Kawasan Lembang, Kab. Bandung Barat'}
+              </p>
+            </div>
+
+            {/* Thank You Banner */}
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-center space-y-1">
+              <p className="text-xs sm:text-sm font-bold text-emerald-900">
+                {language === 'en'
+                  ? 'Thank you for your purchase at Saba Lembang!'
+                  : 'Terima kasih telah berbelanja di Saba Lembang!'}
+              </p>
+              <p className="text-[11px] text-emerald-800/90">
+                {language === 'en'
+                  ? 'Your order directly empowers local farmers, breeders, and tourism village communities in Lembang.'
+                  : 'Pesanan Anda turut memberdayakan petani, peternak, dan warga desa wisata di Kawasan Lembang.'}
               </p>
             </div>
 

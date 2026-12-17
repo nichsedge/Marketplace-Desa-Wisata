@@ -203,6 +203,12 @@ export const ProductDetailView: React.FC = () => {
     recordWhatsAppLead(productForWa, quantity, totalPrice, combinedNotes);
 
     window.open(url, '_blank');
+    showToast(
+      language === 'en'
+        ? 'Thank you for ordering at Saba Lembang! Redirecting to Village Admin WhatsApp.'
+        : 'Terima kasih telah memesan di Saba Lembang! Mengarahkan ke WhatsApp Admin Desa.',
+      'success'
+    );
   };
 
   const handleReviewSubmit = (e: React.FormEvent) => {
@@ -225,6 +231,12 @@ export const ProductDetailView: React.FC = () => {
     recordWhatsAppLead(product, 1, product.price, 'Inquiry via Chat WA');
 
     window.open(url, '_blank');
+    showToast(
+      language === 'en'
+        ? 'Thank you for ordering at Saba Lembang! Redirecting to Village Admin WhatsApp.'
+        : 'Terima kasih telah memesan di Saba Lembang! Mengarahkan ke WhatsApp Admin Desa.',
+      'success'
+    );
   };
 
   return (

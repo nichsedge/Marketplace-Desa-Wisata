@@ -190,6 +190,15 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
+        {/* Bottom Thank You Note */}
+        <div className="mt-8 pt-6 border-t border-stone-800/80 text-center">
+          <p className="text-xs sm:text-sm text-amber-300/90 font-medium">
+            {language === 'en'
+              ? 'Thank you for visiting Saba Lembang! Your support empowers local farmers, artisans, and tourism villages across Lembang.'
+              : 'Terima kasih telah berkunjung ke Saba Lembang! Dukungan Anda sangat berarti bagi petani, pengrajin, dan warga desa wisata Kawasan Lembang.'}
+          </p>
+        </div>
+
       </div>
 
       {/* Interactive Map & Office Directory Modal */}

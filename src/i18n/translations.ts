@@ -19,9 +19,9 @@ export const translations = {
     'nav.login': 'Masuk PIC/Admin',
 
     // Hero & Home
-    'hero.badge': 'Platform Interdesa Kawasan Lembang',
+    'hero.badge': 'Sampurasun! Selamat Datang di Saba Lembang',
     'hero.title': 'Jelajahi Pesona Alam & Platform Interdesa Kawasan Lembang',
-    'hero.subtitle': 'Temukan kopi specialty, kuliner khas tradisional, olahan susu murni, wisata alam & offroad, hingga penginapan homestay asri langsung dari petani, peternak, dan warga lokal di Kawasan Lembang.',
+    'hero.subtitle': 'Selamat datang di gerbang wisata Kawasan Lembang. Temukan kopi specialty, kuliner khas tradisional, olahan susu murni, wisata alam & offroad, hingga penginapan homestay asri langsung dari petani, peternak, dan warga lokal.',
     'hero.exploreMarketplace': 'Jelajahi Produk & Wisata',
     'hero.exploreVillages': 'Lihat 6 Desa Wisata',
     'hero.statsVillages': 'Desa Wisata Aktif',
@@ -169,9 +169,9 @@ export const translations = {
     'nav.login': 'Admin / PIC Login',
 
     // Hero & Home
-    'hero.badge': 'Lembang Region Inter-Village Platform',
+    'hero.badge': 'Welcome to Saba Lembang',
     'hero.title': 'Explore the Natural Charm & Inter-Village Platform of Lembang Region',
-    'hero.subtitle': 'Discover specialty coffee, traditional culinary delights, fresh pure dairy, nature & offroad tours, to scenic homestays directly from farmers, breeders, and local villagers across the Lembang Region.',
+    'hero.subtitle': 'Welcome to the digital gateway of Lembang Region. Discover specialty coffee, traditional culinary delights, fresh pure dairy, nature & offroad tours, and scenic homestays directly from farmers, breeders, and local villagers.',
     'hero.exploreMarketplace': 'Explore Marketplace',
     'hero.exploreVillages': 'Discover 6 Villages',
     'hero.statsVillages': 'Active Tourism Villages',
